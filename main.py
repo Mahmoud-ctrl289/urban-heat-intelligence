@@ -1,7 +1,9 @@
 import sqlite3
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+
+from fortyguard_service import fetch_fortyguard_temperature
 
 app = FastAPI(title="Urban Heat Intelligence API")
 
@@ -43,7 +45,7 @@ def home():
     return {
         "status": "running",
         "project": "Urban Heat Intelligence Dashboard",
-        "message": "Backend is ready with SQLite database!"
+        "message": "Backend is ready with SQLite database and FortyGuard integration!"
     }
 
 
@@ -60,6 +62,31 @@ def add_temperature(reading: TemperatureReading):
         "message": "Temperature saved to database",
         "id": new_id,
         "data": reading
+    }
+
+
+@app.post("/temperatures/fortyguard/{zone}")
+def sync_fortyguard_temperature(zone: str):
+    temp_c = fetch_fortyguard_temperature(zone)
+    if temp_c is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Could not fetch temperature from FortyGuard. Check FORTYGUARD_API_KEY and FORTYGUARD_API_URL."
+        )
+
+    with sqlite3.connect(DB_PATH) as conn:
+        cursor = conn.execute(
+            "INSERT INTO readings (zone, temperature_c) VALUES (?, ?)",
+            (zone, temp_c)
+        )
+        conn.commit()
+        new_id = cursor.lastrowid
+
+    return {
+        "message": "FortyGuard temperature saved to database",
+        "id": new_id,
+        "zone": zone,
+        "temperature_c": temp_c
     }
 
 
