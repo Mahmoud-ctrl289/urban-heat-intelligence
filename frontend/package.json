@@ -1,0 +1,14 @@
+{
+  "name": "urban-heat-intelligence-frontend",
+  "version": "0.1.0",
+  "scripts": {
+    "start": "ng serve",
+    "build": "ng build"
+  },
+  "dependencies": {
+    "@angular/common": "^19.0.0",
+    "@angular/core": "^19.0.0",
+    "@angular/platform-browser": "^19.0.0",
+    "chart.js": "^4.4.0"
+  }
+}
