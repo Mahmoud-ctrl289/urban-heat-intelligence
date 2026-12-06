@@ -13,9 +13,20 @@ interface TemperatureReading {
   standalone: true,
   imports: [CommonModule],
   template: `
-    <div style="padding: 16px; font-family: sans-serif;">
-      <h2>Urban Heat Intelligence</h2>
-      <p>Total readings: {{ readings.length }}</p>
+    <div style="padding: 16px; font-family: sans-serif; max-width: 720px; margin: auto;">
+      <h2>Urban Heat Intelligence Dashboard</h2>
+
+      <div style="display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 16px;">
+        <div><strong>Readings:</strong> {{ readings.length }}</div>
+        <div><strong>Average:</strong> {{ averageTemp | number:'1.1-1' }} °C</div>
+        <div><strong>Peak:</strong> {{ peakTemp | number:'1.1-1' }} °C</div>
+      </div>
+
+      <form (submit)="onAddReading($event, zoneInput.value, tempInput.value)" style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px;">
+        <input #zoneInput type="text" placeholder="Zone (e.g. Nasr City)" required />
+        <input #tempInput type="number" step="0.1" placeholder="Temp (°C)" required />
+        <button type="submit">Add Reading</button>
+      </form>
 
       <canvas #heatChart height="180"></canvas>
 
@@ -37,6 +48,18 @@ export class HeatDashboardComponent implements OnInit, AfterViewInit {
   ];
 
   private chart?: Chart;
+  private readonly apiBase = 'http://localhost:8000';
+
+  get averageTemp(): number {
+    if (!this.readings.length) return 0;
+    const sum = this.readings.reduce((acc, r) => acc + r.temperature_c, 0);
+    return sum / this.readings.length;
+  }
+
+  get peakTemp(): number {
+    if (!this.readings.length) return 0;
+    return Math.max(...this.readings.map((r) => r.temperature_c));
+  }
 
   ngOnInit(): void {
     this.loadReadingsFromApi();
@@ -48,7 +71,7 @@ export class HeatDashboardComponent implements OnInit, AfterViewInit {
 
   async loadReadingsFromApi(): Promise<void> {
     try {
-      const res = await fetch('http://localhost:8000/temperatures');
+      const res = await fetch(`${this.apiBase}/temperatures`);
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data.readings) && data.readings.length > 0) {
@@ -57,8 +80,38 @@ export class HeatDashboardComponent implements OnInit, AfterViewInit {
         }
       }
     } catch {
-      // نبقي على القراءات المبدئية إذا لم يكن السيرفر المحلي قيد التشغيل
+      // نبقي على القراءات الحالية إذا لم يكن السيرفر المحلي قيد التشغيل
     }
+  }
+
+  async onAddReading(event: Event, zone: string, tempStr: string): Promise<void> {
+    event.preventDefault();
+    const cleanZone = zone.trim();
+    const tempVal = parseFloat(tempStr);
+    if (!cleanZone || Number.isNaN(tempVal)) return;
+
+    const newItem: TemperatureReading = {
+      id: Date.now(),
+      zone: cleanZone,
+      temperature_c: tempVal
+    };
+
+    try {
+      const res = await fetch(`${this.apiBase}/temperatures`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ zone: cleanZone, temperature_c: tempVal })
+      });
+      if (res.ok) {
+        const created = await res.json();
+        if (created.id) newItem.id = created.id;
+      }
+    } catch {
+      // نحدّث الواجهة محليًا حتى في حال عدم تشغيل الـ Backend
+    }
+
+    this.readings = [newItem, ...this.readings];
+    this.renderChart();
   }
 
   private renderChart(): void {
@@ -79,3 +132,4 @@ export class HeatDashboardComponent implements OnInit, AfterViewInit {
     });
   }
 }
+
