@@ -1,7 +1,9 @@
+import sqlite3
 from fastapi import FastAPI
 from pydantic import BaseModel
 
 app = FastAPI(title="Urban Heat Intelligence API")
+DB_PATH = "temperatures.db"
 
 
 class TemperatureReading(BaseModel):
@@ -9,7 +11,21 @@ class TemperatureReading(BaseModel):
     temperature_c: float
 
 
-temperature_logs: list[TemperatureReading] = []
+def init_db():
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS readings (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                zone TEXT NOT NULL,
+                temperature_c REAL NOT NULL
+            )
+            """
+        )
+        conn.commit()
+
+
+init_db()
 
 
 @app.get("/")
@@ -17,24 +33,37 @@ def home():
     return {
         "status": "running",
         "project": "Urban Heat Intelligence Dashboard",
-        "message": "Backend is ready from mobile!"
+        "message": "Backend is ready with SQLite database!"
     }
 
 
 @app.post("/temperatures")
 def add_temperature(reading: TemperatureReading):
-    temperature_logs.append(reading)
+    with sqlite3.connect(DB_PATH) as conn:
+        cursor = conn.execute(
+            "INSERT INTO readings (zone, temperature_c) VALUES (?, ?)",
+            (reading.zone, reading.temperature_c)
+        )
+        conn.commit()
+        new_id = cursor.lastrowid
     return {
-        "message": "Temperature recorded",
-        "data": reading,
-        "total_readings": len(temperature_logs)
+        "message": "Temperature saved to database",
+        "id": new_id,
+        "data": reading
     }
 
 
 @app.get("/temperatures")
 def get_temperatures():
+    with sqlite3.connect(DB_PATH) as conn:
+        rows = conn.execute(
+            "SELECT id, zone, temperature_c FROM readings ORDER BY id DESC"
+        ).fetchall()
+    readings = [
+        {"id": row[0], "zone": row[1], "temperature_c": row[2]}
+        for row in rows
+    ]
     return {
-        "count": len(temperature_logs),
-        "readings": temperature_logs
+        "count": len(readings),
+        "readings": readings
     }
-
