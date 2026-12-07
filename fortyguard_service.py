@@ -42,7 +42,9 @@ def fetch_fortyguard_temperature(zone: str) -> float | None:
     if not api_key:
         return None
 
-    today_str = datetime.now().strftime("%Y-%m-%d")
+    now = datetime.now()
+    today_str = now.strftime("%Y-%m-%d")
+    current_time_str = now.strftime("%H:%M")
     coords = CALIFORNIA_ZONES.get(zone.strip().lower(), CALIFORNIA_ZONES["los angeles"])
     headers = {"api-key": api_key, "Content-Type": "application/json"}
     body = {
@@ -54,7 +56,7 @@ def fetch_fortyguard_temperature(zone: str) -> float | None:
                 "geometry": {"type": "Polygon", "coordinates": [coords]}
             }]
         },
-        "date_time": {"start_date": today_str, "start_time": "12:00", "filter_type": 1},
+        "date_time": {"start_date": today_str, "start_time": current_time_str, "filter_type": 1},
         "granularity": 100
     }
 
