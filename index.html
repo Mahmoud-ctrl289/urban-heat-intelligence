@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Urban Heat Intelligence Dashboard</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 20px; }
+  .card { background: #1e293b; border-radius: 12px; padding: 18px; margin-bottom: 16px; border: 1px solid #334155; }
+  h1 { margin: 0 0 8px; font-size: 22px; color: #38bdf8; }
+  input, button { padding: 10px 14px; border-radius: 8px; border: 1px solid #475569; font-size: 15px; margin: 6px 0; }
+  input { background: #0f172a; color: #fff; width: 100%; box-sizing: border-box; }
+  button { background: #0284c7; color: #fff; border: none; cursor: pointer; font-weight: bold; margin-left: 8px; }
+  button.secondary { background: #334155; }
+  .row { display: flex; justify-content: space-between; padding: 12px 10px; border-bottom: 1px solid #334155; }
+  .temp { color: #fb923c; font-weight: bold; }
+  .msg { margin-top: 8px; font-size: 14px; color: #38bdf8; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>Urban Heat Intelligence Dashboard</h1>
+    <div>متصل بـ FastAPI على المنفذ 8000 (SQLite)</div>
+  </div>
+  <div class="card">
+    <h3>إضافة قراءة حرارة جديدة</h3>
+    <input id="zone" placeholder="اسم المنطقة (مثلاً: 6th of October)" />
+    <input id="temp" type="number" step="0.1" placeholder="درجة الحرارة °C (مثلاً: 37.5)" />
+    <button onclick="addReading()">حفظ القراءة</button>
+    <button class="secondary" onclick="syncFortyGuard()">مزامنة FortyGuard</button>
+    <div id="status" class="msg"></div>
+  </div>
+  <div class="card">
+    <h3>القراءات المسجلة</h3>
+    <div id="list">جاري التحميل...</div>
+  </div>
+<script>
+const API = location.origin.replace("-4200.", "-8000.");
+
+async function loadReadings() {
+  try {
+    const res = await fetch(API + "/temperatures");
+    const data = await res.json();
+    const items = Array.isArray(data) ? data : (data.readings || []);
+    const list = document.getElementById("list");
+    list.innerHTML = items.length
+      ? items.map(r => `<div class="row"><span>${r.zone}</span><span class="temp">${r.temperature_c}°C</span></div>`).join("")
+      : "لا توجد قراءات بعد";
+  } catch (e) {
+    document.getElementById("list").innerHTML = "تعذر الاتصال بـ API — تأكد أن المنفذ 8000 مضبوط على Public";
+  }
+}
+
+async function addReading() {
+  const zone = document.getElementById("zone").value.trim();
+  const temperature_c = parseFloat(document.getElementById("temp").value);
+  const status = document.getElementById("status");
+  if (!zone || isNaN(temperature_c)) {
+    status.textContent = "من فضلك أدخل اسم المنطقة ودرجة الحرارة بشكل صحيح.";
+    return;
+  }
+  const res = await fetch(API + "/temperatures", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ zone, temperature_c })
+  });
+  if (res.ok) {
+    document.getElementById("zone").value = "";
+    document.getElementById("temp").value = "";
+    status.textContent = "تم حفظ القراءة بنجاح!";
+    loadReadings();
+  } else {
+    status.textContent = "حدث خطأ أثناء الحفظ.";
+  }
+}
+
+async function syncFortyGuard() {
+  const zone = document.getElementById("zone").value.trim();
+  const status = document.getElementById("status");
+  if (!zone) {
+    status.textContent = "اكتب اسم المنطقة أولاً لمزامنة FortyGuard.";
+    return;
+  }
+  status.textContent = "جاري المزامنة مع FortyGuard...";
+  const res = await fetch(API + "/temperatures/fortyguard/" + encodeURIComponent(zone), { method: "POST" });
+  const out = await res.json();
+  status.textContent = res.ok ? `تمت المزامنة: ${out.temperature_c}°C` : (out.detail || "تعذرت المزامنة");
+  if (res.ok) loadReadings();
+}
+
+loadReadings();
+</script>
+</body>
+</html>
